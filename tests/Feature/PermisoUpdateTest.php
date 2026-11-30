@@ -195,16 +195,80 @@ class PermisoUpdateTest extends TestCase
         ]);
     }
 
-    public function test_index_muestra_la_accion_y_el_formulario_de_edicion(): void
+    public function test_index_enlaza_a_la_pagina_de_edicion_sin_modal(): void
     {
-        Permiso::create(['nombre' => 'gestionar_categorias', 'descripcion' => 'Categorías']);
+        $permiso = Permiso::create(['nombre' => 'gestionar_categorias', 'descripcion' => 'Categorías']);
 
         $this->actingAs($this->admin())
             ->get('/permisos')
             ->assertOk()
             ->assertSee('Editar')
+            ->assertSee(route('permisos.edit', $permiso), false)
+            ->assertDontSee('permisoModal', false)
+            ->assertDontSee('Guardar cambios');
+    }
+
+    public function test_vista_de_edicion_muestra_datos_del_permiso(): void
+    {
+        $permiso = Permiso::create(['nombre' => 'gestionar_categorias', 'descripcion' => 'Categorías del menú']);
+
+        $this->actingAs($this->admin())
+            ->get('/permisos/'.$permiso->getKey().'/edit')
+            ->assertOk()
+            ->assertSee('Editar permiso')
+            ->assertSee('Nombre técnico actual')
+            ->assertSee('value="gestionar_categorias"', false)
+            ->assertSee('Categorías del menú')
             ->assertSee('Guardar cambios')
-            ->assertSee('permisoModal', false);
+            ->assertSee('Cancelar')
+            ->assertSee(route('permisos.update', $permiso), false)
+            ->assertSee(route('permisos.index'), false);
+    }
+
+    public function test_guardar_desde_edicion_redirige_al_catalogo_y_conserva_roles(): void
+    {
+        $permiso = Permiso::create(['nombre' => 'gestionar_categorias']);
+        $rol = Rol::create(['nombre' => 'Bodeguero', 'descripcion' => 'Bodega', 'activo' => true]);
+        $rol->permisos()->attach($permiso->getKey());
+
+        $this->actingAs($this->admin())
+            ->from('/permisos/'.$permiso->getKey().'/edit')
+            ->put('/permisos/'.$permiso->getKey(), ['nombre' => 'consultar  categorias', 'descripcion' => 'Consulta'])
+            ->assertRedirect('/permisos')
+            ->assertSessionHas('success', 'Permiso actualizado.');
+
+        $this->assertDatabaseHas('permisos', [
+            'id_permiso' => $permiso->getKey(),
+            'nombre' => 'consultar categorias',
+            'descripcion' => 'Consulta',
+            'clave' => 'gestionar_categorias',
+        ]);
+        $this->assertDatabaseHas('rol_permiso', ['id_rol' => $rol->getKey(), 'id_permiso' => $permiso->getKey()]);
+    }
+
+    public function test_edicion_invalida_regresa_a_la_pagina_de_edicion(): void
+    {
+        Permiso::create(['nombre' => 'registrar_ventas']);
+        $permiso = Permiso::create(['nombre' => 'gestionar_categorias']);
+        $editUrl = '/permisos/'.$permiso->getKey().'/edit';
+
+        $this->actingAs($this->admin())
+            ->from($editUrl)
+            ->put('/permisos/'.$permiso->getKey(), ['nombre' => 'registrar_ventas'])
+            ->assertRedirect($editUrl)
+            ->assertSessionHasErrors('nombre');
+
+        $this->assertDatabaseHas('permisos', ['id_permiso' => $permiso->getKey(), 'nombre' => 'gestionar_categorias']);
+    }
+
+    public function test_usuario_sin_permiso_no_puede_ver_edicion(): void
+    {
+        $usuario = $this->createUsuario(['registrar_ventas'], [$this->createSucursal()]);
+        $permiso = Permiso::create(['nombre' => 'gestionar_categorias']);
+
+        $this->actingAs($usuario)
+            ->get('/permisos/'.$permiso->getKey().'/edit')
+            ->assertForbidden();
     }
 
     public function test_index_muestra_boton_nuevo_permiso_sin_formulario_de_alta(): void

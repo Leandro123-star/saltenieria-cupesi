@@ -35,6 +35,10 @@
             <p>{{ $venta->usuario?->nombre_usuario ?: '—' }}</p>
         </div>
         <div>
+            <label>Caja asociada</label>
+            <p>{{ $venta->caja ? '#'.$venta->id_caja.' · Apertura '.$venta->caja->fecha_apertura?->format('d/m/Y H:i') : '—' }}</p>
+        </div>
+        <div>
             <label>Estado</label>
             <p><span class="pill {{ $venta->estado === 'CONFIRMADA' ? '' : 'off' }}">{{ $venta->estado ?: '—' }}</span></p>
         </div>

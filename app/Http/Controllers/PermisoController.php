@@ -37,6 +37,13 @@ class PermisoController extends Controller
         return $request->expectsJson() ? response()->json($permiso, 201) : redirect()->route('permisos.index')->with('success', 'Permiso registrado.');
     }
 
+    public function edit(Permiso $permiso)
+    {
+        $this->authorizePermission('gestionar_permisos');
+
+        return view('permisos.edit', compact('permiso'));
+    }
+
     public function update(Request $request, Permiso $permiso)
     {
         $this->authorizePermission('gestionar_permisos');

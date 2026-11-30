@@ -7,43 +7,25 @@ use Tests\TestCase;
 
 class DashboardTest extends TestCase
 {
-    public function test_muestra_alertas_de_stock_bajo_de_la_sucursal_activa(): void
-    {
-        $sucursal = $this->createSucursal('Sucursal activa');
-        $otraSucursal = $this->createSucursal('Otra sucursal');
-        $categoria = $this->createCategoria();
-        $productoActivo = $this->createProducto($categoria, ['nombre' => 'Salteña de pollo']);
-        $productoDeOtraSucursal = $this->createProducto($categoria, ['nombre' => 'Salteña de otra sucursal']);
-        $usuario = $this->createUsuario(['visualizar_panel'], [$sucursal]);
-
-        $sucursal->productos()->attach($productoActivo, ['stock_actual' => 1, 'stock_minimo' => 3]);
-        $otraSucursal->productos()->attach($productoDeOtraSucursal, ['stock_actual' => 0, 'stock_minimo' => 2]);
-
-        $response = $this->actingAs($usuario)
-            ->withSession(['sucursal_activa_id' => $sucursal->getKey()])
-            ->get('/dashboard');
-
-        $response->assertOk()
-            ->assertSee('Salteña de pollo')
-            ->assertDontSee('Salteña de otra sucursal')
-            ->assertSee('1 disponibles');
-    }
-
-    public function test_muestra_estado_sin_alertas_cuando_no_hay_stock_bajo(): void
+    public function test_no_muestra_alertas_de_existencias_en_el_panel(): void
     {
         $sucursal = $this->createSucursal();
         $categoria = $this->createCategoria();
-        $producto = $this->createProducto($categoria);
+        $producto = $this->createProducto($categoria, ['nombre' => 'Salteña de pollo']);
         $usuario = $this->createUsuario(['visualizar_panel'], [$sucursal]);
 
-        $sucursal->productos()->attach($producto, ['stock_actual' => 10, 'stock_minimo' => 2]);
+        $sucursal->productos()->attach($producto, ['stock_actual' => 1, 'stock_minimo' => 3]);
 
         $response = $this->actingAs($usuario)
             ->withSession(['sucursal_activa_id' => $sucursal->getKey()])
             ->get('/dashboard');
 
         $response->assertOk()
-            ->assertSee('No hay alertas.')
+            ->assertSee('Ventas de hoy')
+            ->assertSee('Cantidad de ventas')
+            ->assertSee('Sucursal activa')
+            ->assertSee('Ventas por sucursal')
+            ->assertDontSee('Alertas de existencias')
             ->assertDontSee('disponibles');
     }
 

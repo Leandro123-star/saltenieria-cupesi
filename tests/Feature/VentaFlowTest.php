@@ -80,7 +80,11 @@ class VentaFlowTest extends TestCase
             ->assertViewIs('ventas.create')
             ->assertSee('Registrar venta')
             ->assertSee('<a class="btn out" href="'.route('ventas.index').'">← Volver</a>', false)
-            ->assertSee('Confirmar venta');
+            ->assertSee('Confirmar venta')
+            ->assertSee('<button type="button" class="product-card" onclick="add(${p.id})"', false)
+            ->assertSee('Clic para agregar')
+            ->assertDontSee('<div class="product-card">', false)
+            ->assertDontSee('<button onclick="add(', false);
     }
 
     public function test_registrar_venta_redirige_al_historial_y_muestra_confirmacion(): void
@@ -124,7 +128,7 @@ class VentaFlowTest extends TestCase
         $producto = $this->createProducto($categoria, ['precio' => '10.00']);
         $efectivo = $this->createMetodoPago('Efectivo');
         $qr = $this->createMetodoPago('QR');
-        $this->cajaPara($sucursal, $cajero);
+        $caja = $this->cajaPara($sucursal, $cajero);
         $sucursal->productos()->attach($producto, ['stock_actual' => 5, 'stock_minimo' => 1]);
 
         $venta = app(VentaService::class)->registrar([
@@ -149,7 +153,10 @@ class VentaFlowTest extends TestCase
             ->assertSee('Bs 12,34')
             ->assertSee('Bs 7,66')
             ->assertSee('CONFIRMADA')
+            ->assertSee('Caja asociada')
+            ->assertSee('#'.$caja->getKey().' · Apertura')
             ->assertSee('Volver al historial')
+            ->assertSee('href="'.route('ventas.index').'"', false)
             ->assertSeeInOrder(['Detalle de productos', 'Métodos de pago', 'Bs 12,34', 'Bs 7,66', 'Total de la venta', 'Bs 20,00'])
             ->assertDontSee('Resumen económico')
             ->assertDontSee('Total pagado')
@@ -159,6 +166,37 @@ class VentaFlowTest extends TestCase
         $this->assertSame(1, substr_count($html, 'Total de la venta'));
         $this->assertSame(1, substr_count($html, 'Bs 12,34'));
         $this->assertSame(1, substr_count($html, 'Bs 7,66'));
+    }
+
+    public function test_cada_boton_ver_detalle_abre_su_propia_venta(): void
+    {
+        $sucursal = $this->createSucursal();
+        $cajero = $this->createUsuario(['registrar_ventas'], [$sucursal]);
+        $caja = $this->cajaPara($sucursal, $cajero);
+        $ventaA = $this->ventaDirecta($sucursal, $cajero, $caja, now()->format('Y-m-d H:i:s'), '55.55');
+        $ventaB = $this->ventaDirecta($sucursal, $cajero, $caja, now()->format('Y-m-d H:i:s'), '66.66');
+
+        $this->assertStringEndsWith('/ventas/'.$ventaA, route('ventas.show', $ventaA));
+
+        $this->actingAs($cajero)->get('/ventas')
+            ->assertOk()
+            ->assertSee('Ver detalle de venta')
+            ->assertSee('+ Registrar venta')
+            ->assertSee(route('ventas.show', $ventaA), false)
+            ->assertSee(route('ventas.show', $ventaB), false);
+
+        $this->actingAs($cajero)->get('/ventas/'.$ventaA)
+            ->assertOk()
+            ->assertViewIs('ventas.show')
+            ->assertSee('Detalle de venta #'.$ventaA)
+            ->assertSee('Bs 55,55')
+            ->assertDontSee('Bs 66,66');
+
+        $this->actingAs($cajero)->get('/ventas/'.$ventaB)
+            ->assertOk()
+            ->assertSee('Detalle de venta #'.$ventaB)
+            ->assertSee('Bs 66,66')
+            ->assertDontSee('Bs 55,55');
     }
 
     public function test_filtra_ventas_por_rango_de_fechas_y_ordena_de_mas_reciente_a_mas_antigua(): void

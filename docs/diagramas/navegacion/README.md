@@ -103,11 +103,30 @@ Ventas y Caja no se repiten aquí: el Administrador las usa igual que el Cajero 
 |---|---|---|
 | [`navegacion-administrador-1-personas-usuarios.mdj`](./navegacion-administrador-1-personas-usuarios.mdj) | Personas, Usuarios | CRUD con fila «crear» (arriba) y «editar» (abajo), búsqueda de personas, contraseña opcional al editar usuario |
 | [`navegacion-administrador-2-roles-permisos.mdj`](./navegacion-administrador-2-roles-permisos.mdj) | Roles, Permisos | Permisos del rol en su formulario, alta de permiso en página propia y edición en ventana modal |
-| [`navegacion-administrador-3-sucursales-categorias.mdj`](./navegacion-administrador-3-sucursales-categorias.mdj) | Sucursales, Categorías | CRUD, botones Desactivar (`DELETE`) / Activar (`PATCH …restore`) |
+| [`navegacion-administrador-3-sucursales-categorias.mdj`](./navegacion-administrador-3-sucursales-categorias.mdj) | Sucursales, Categorías | CRUD; Categorías con Desactivar (`DELETE`) / Activar (`PATCH …restore`). *Desactualizado en Sucursales: ver diagrama individual* |
 | [`navegacion-administrador-4-productos-metodos-pago.mdj`](./navegacion-administrador-4-productos-metodos-pago.mdj) | Productos, Métodos de pago | Detalle de producto, filtro por nombre y categoría, stock por sucursal (`PATCH productos.stock`), Desactivar / Activar método de pago |
 | [`navegacion-administrador-5-reportes-ventas.mdj`](./navegacion-administrador-5-reportes-ventas.mdj) | Reportes | Ventas por período, Ventas por sucursal (filtro + PDF) |
-| [`navegacion-administrador-6-reportes-productos.mdj`](./navegacion-administrador-6-reportes-productos.mdj) | Reportes | Productos más vendidos, Existencias por sucursal (filtro + PDF) |
+| [`navegacion-administrador-6-reportes-productos.mdj`](./navegacion-administrador-6-reportes-productos.mdj) | Reportes | Productos más vendidos (filtro + PDF). *El reporte Existencias por sucursal fue eliminado del sistema* |
 | [`navegacion-administrador-7-reportes-pagos-caja.mdj`](./navegacion-administrador-7-reportes-pagos-caja.mdj) | Reportes | Totales por método de pago, Historial de caja (filtro + PDF) y detalle de caja (arqueo) |
 
 La convención (`«server page»`, `«client page»`, `«form»`, `«build»`, `«link»`, `«submit»`, `«content»`, redirecciones) es la misma
 del diagrama del Cajero.
+
+## Diagramas individuales por módulo (Administrador) — versión actualizada
+
+Un archivo por caso de uso, con el inicio común (login → sucursal → panel) y solo el módulo indicado. Reflejan el estado actual de las vistas y rutas.
+
+| Archivo | Módulo | Cambios respecto a los diagramas combinados |
+|---|---|---|
+| [`navegacion-administrador-persona.mdj`](./navegacion-administrador-persona.mdj) | Gestionar persona | — |
+| [`navegacion-administrador-usuario.mdj`](./navegacion-administrador-usuario.mdj) | Gestionar usuario | Campo `acceso_todas_sucursales` (checkbox) en los formularios y en Store/Update; `password_confirmation` al crear |
+| [`navegacion-administrador-rol.mdj`](./navegacion-administrador-rol.mdj) | Gestionar rol | Sin el módulo Permisos; el rol asigna `permisos[]` en su propio formulario («Editar rol») |
+| [`navegacion-administrador-sucursal.mdj`](./navegacion-administrador-sucursal.mdj) | Gestionar sucursal | Se quitó el botón Desactivar (`DELETE`); el estado se cambia en Editar con el campo `activo` |
+| [`navegacion-administrador-categoria.mdj`](./navegacion-administrador-categoria.mdj) | Gestionar categoría | Desactivar (`DELETE`) / Activar (`PATCH categorias.restore`) |
+| [`navegacion-administrador-producto.mdj`](./navegacion-administrador-producto.mdj) | Gestionar producto | Sin Métodos de pago; filtro, detalle y actualización de stock por sucursal |
+
+### Imágenes (PNG)
+
+Versión en imagen de los 6 diagramas individuales, en alta resolución (≈6000–7000 px de ancho, 300 dpi) para insertarlas en el documento:
+[`png/`](./png/) → `navegacion-administrador-{persona,usuario,rol,sucursal,categoria,producto}.png`.
+Colores: «server page» naranja, «client page» azul, «form» verde.

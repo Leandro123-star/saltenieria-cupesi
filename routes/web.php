@@ -34,11 +34,12 @@ Route::middleware('auth')->group(function (): void {
     Route::post('usuarios/{usuario}/reset-password', [UsuarioController::class, 'resetPassword'])->name('usuarios.reset-password');
     Route::resource('roles', RolController::class)->parameters(['roles' => 'rol']);
     Route::post('roles/{rol}/permisos', [RolController::class, 'syncPermisos'])->name('roles.permisos');
-    Route::resource('permisos', PermisoController::class)->only(['index', 'create', 'store', 'update'])->parameters(['permisos' => 'permiso']);
+    Route::resource('permisos', PermisoController::class)->only(['index', 'create', 'store', 'edit', 'update'])->parameters(['permisos' => 'permiso']);
     Route::resource('sucursales', SucursalController::class)->parameters(['sucursales' => 'sucursal']);
     Route::resource('categorias', CategoriaController::class);
     Route::patch('categorias/{categoria}/reactivar', [CategoriaController::class, 'restore'])->name('categorias.restore');
-    Route::resource('productos', ProductoController::class);
+    Route::resource('productos', ProductoController::class)->except(['show']);
+    Route::get('productos/{producto}/show', [ProductoController::class, 'show'])->name('productos.show');
     Route::patch('productos/{producto}/stock', [ProductoController::class, 'updateStock'])->name('productos.stock');
     Route::patch('metodos-pago/{metodoPago}/reactivar', [MetodoPagoController::class, 'restore'])->name('metodos-pago.restore');
     Route::resource('metodos-pago', MetodoPagoController::class)->parameters(['metodos-pago' => 'metodoPago']);
@@ -53,7 +54,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('ventas', [VentaController::class, 'store'])->name('ventas.store');
     Route::get('ventas/{venta}/corregir', [VentaController::class, 'corregir'])->name('ventas.corregir');
     Route::put('ventas/{venta}/corregir', [VentaController::class, 'actualizarCorreccion'])->name('ventas.corregir.update');
-    Route::get('ventas/{venta}', [VentaController::class, 'show'])->name('ventas.show');
+    Route::get('ventas/{venta}',[VentaController::class, 'show'])->name('ventas.show');
     Route::get('ventas/{venta}/comprobante', [VentaController::class, 'receipt'])->name('ventas.receipt');
 
     Route::get('cajas', [CajaController::class, 'index'])->name('cajas.index');
