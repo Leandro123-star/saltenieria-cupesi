@@ -84,9 +84,12 @@
 </head>
 <body>
 @php
-    $rol = auth()->user()->rol;
-    $permissions = $rol && $rol->activo ? $rol->permisos->pluck('clave')->unique() : collect();
+    $usuarioActual = auth()->user()->loadMissing('persona');
+    $rol = $usuarioActual->rol;
     $admin = $rol?->nombre === 'Administrador';
+    // El Administrador ve todo el menú: no hace falta consultar sus permisos.
+    $permissions = $admin ? collect() : $usuarioActual->clavesPermisos();
+    $sucursalActiva = $usuarioActual->sucursalActiva();
     $cajero = in_array($rol?->nombre, ['Cajero', 'Cajero/Vendedor'], true);
     $moduleHeaders = [
         'dashboard' => 'Panel principal',
@@ -151,7 +154,7 @@
                 </details>
             @endif
         </div>
-        <div class="sidebar-foot">{{ auth()->user()->persona?->nombres ?? auth()->user()->nombre_usuario }}<br>{{ auth()->user()->rol?->nombre }}<br>{{ auth()->user()->sucursalActiva()?->nombre }}</div>
+        <div class="sidebar-foot">{{ $usuarioActual->persona?->nombres ?? $usuarioActual->nombre_usuario }}<br>{{ $rol?->nombre }}<br>{{ $sucursalActiva?->nombre }}</div>
     </nav>
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
     <main>
@@ -167,7 +170,7 @@
                 @endif
             </h1>
             @if(session('sucursal_activa_id'))
-                <span class="chip">{{ auth()->user()->sucursalActiva()?->nombre }}</span>
+                <span class="chip">{{ $sucursalActiva?->nombre }}</span>
                 @if(!$cajero)<a class="btn out small" href="{{ route('branch.choose') }}">Cambiar sucursal</a>@endif
             @elseif(!$cajero && auth()->user()->sucursalesAutorizadas()->exists())
                 <a class="btn out small" href="{{ route('branch.choose') }}">Elegir sucursal</a>

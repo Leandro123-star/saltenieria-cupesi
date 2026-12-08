@@ -18,6 +18,7 @@ class PersonaController extends Controller
         $search = $request->string('buscar')->toString();
 
         $personas = Persona::query()
+            ->with('usuario')
             ->when($search, fn ($query) => $query->where(fn ($q) => $q
                 ->where('nombres', 'ilike', "%{$search}%")
                 ->orWhere('apellidos', 'ilike', "%{$search}%")))

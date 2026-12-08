@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Notifications\Notifiable;
 
@@ -64,8 +66,37 @@ class Usuario extends Authenticatable
 
     public function tienePermiso(string $permiso): bool
     {
-        return $this->rol?->activo
-            && $this->rol->permisos()->where('permisos.clave', $permiso)->exists();
+        return (bool) $this->rol?->activo && $this->clavesPermisos()->contains($permiso);
+    }
+
+    /** Claves de permiso del rol, si está activo (una consulta por solicitud). */
+    public function clavesPermisos(): Collection
+    {
+        return $this->memoPorSolicitud('permisos', fn (): Collection => $this->rol && $this->rol->activo
+            ? $this->rol->permisos()->pluck('permisos.clave')->unique()->values()
+            : collect());
+    }
+
+    /**
+     * Guarda un resultado solo durante la solicitud HTTP actual (en los
+     * atributos de la Request) para no repetir la misma consulta en el
+     * middleware, el controlador y el layout. No se guarda en el modelo: un
+     * cambio de permisos o sucursales se ve en la siguiente solicitud. Fuera
+     * de una solicitud con ruta (consola, servicios en pruebas) no memoriza.
+     */
+    private function memoPorSolicitud(string $clave, Closure $calcular): mixed
+    {
+        $request = request();
+        if (! $request->route()) {
+            return $calcular();
+        }
+
+        $clave = 'usuario.'.$this->getKey().'.'.$clave;
+        if (! $request->attributes->has($clave)) {
+            $request->attributes->set($clave, $calcular());
+        }
+
+        return $request->attributes->get($clave);
     }
 
     public function sucursales()
@@ -108,11 +139,13 @@ class Usuario extends Authenticatable
      */
     public function puedeUsarSucursal(int $idSucursal, bool $soloActivas = true): bool
     {
-        if (! $soloActivas && $this->tieneAccesoGlobal()) {
-            return Sucursal::whereKey($idSucursal)->exists();
-        }
+        return $this->memoPorSolicitud("puede.$idSucursal.".(int) $soloActivas, function () use ($idSucursal, $soloActivas): bool {
+            if (! $soloActivas && $this->tieneAccesoGlobal()) {
+                return Sucursal::whereKey($idSucursal)->exists();
+            }
 
-        return $this->sucursalesAutorizadas()->whereKey($idSucursal)->exists();
+            return $this->sucursalesAutorizadas()->whereKey($idSucursal)->exists();
+        });
     }
 
     /** Sucursal activa de la sesión, solo si el usuario sigue autorizado. */
@@ -120,7 +153,9 @@ class Usuario extends Authenticatable
     {
         $id = session('sucursal_activa_id');
 
-        return $id ? $this->sucursalesAutorizadas()->whereKey($id)->first() : null;
+        return $id
+            ? $this->memoPorSolicitud("activa.$id", fn (): ?Sucursal => $this->sucursalesAutorizadas()->whereKey($id)->first())
+            : null;
     }
 
     public function ventas()

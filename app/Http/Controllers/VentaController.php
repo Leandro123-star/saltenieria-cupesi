@@ -38,9 +38,8 @@ class VentaController extends Controller
                 $q->where('id_sucursal', $idSucursal);
             });
 
-        $allowedBranches = $this->activeSucursalIds();
         if ($this->limitarASucursalesAutorizadas()) {
-            $query->whereIn('id_sucursal', $allowedBranches);
+            $query->whereIn('id_sucursal', $this->activeSucursalIds());
         }
 
         $ventas = $query->latest('fecha_venta')->paginate(20)->withQueryString();
@@ -52,7 +51,8 @@ class VentaController extends Controller
     {
         $this->authorizePermission('registrar_ventas');
         $branchId = session('sucursal_activa_id');
-        $productos = Producto::with('categoria')->where('activo', true)
+        $productos = Producto::with(['categoria', 'sucursales' => fn ($q) => $q->where('sucursales.id_sucursal', $branchId)])
+            ->where('activo', true)
             ->whereHas('sucursales', fn ($q) => $q->where('sucursales.id_sucursal', $branchId))->get();
         $categorias = Categoria::where('activo', true)->orderBy('nombre')->get();
         $metodos = MetodoPago::where('activo', true)->orderBy('nombre')->get();

@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Caja;
 use App\Models\Venta;
+use Illuminate\Support\Facades\DB;
 
 final class CajaCalculadora
 {
@@ -66,6 +67,12 @@ final class CajaCalculadora
             $totales['transferencia'] += $porMetodo['transferencia'];
         }
 
+        return self::armarResultado($caja, $totales);
+    }
+
+    /** @param array{ventas: int, vendido: int, efectivo: int, qr: int, transferencia: int} $totales En centavos. */
+    private static function armarResultado(Caja $caja, array $totales): array
+    {
         $efectivoEsperado = $caja->efectivo_esperado !== null
             ? VentaCalculadora::aCentavos($caja->efectivo_esperado)
             : VentaCalculadora::aCentavos($caja->monto_inicial) + $totales['efectivo'];
@@ -106,7 +113,10 @@ final class CajaCalculadora
     }
 
     /**
-     * Calcula el arqueo de varias cajas cargando sus ventas en una sola consulta.
+     * Calcula el arqueo de varias cajas con dos consultas agregadas en SQL
+     * (ventas por caja y pagos por caja y método), sin cargar cada venta.
+     * Da el mismo resultado que resultado() con las ventas confirmadas y sus
+     * pagos vigentes.
      *
      * @param  iterable<int, Caja>  $cajas
      * @return array<int, array<string, mixed>>
@@ -119,15 +129,37 @@ final class CajaCalculadora
             return [];
         }
 
-        $ventas = Venta::query()
-            ->with('pagos.metodoPago')
-            ->whereIn('id_caja', $cajas->pluck('id_caja'))
+        $ids = $cajas->pluck('id_caja')->all();
+        $ventas = DB::table('ventas')
+            ->whereIn('id_caja', $ids)
             ->where('estado', 'CONFIRMADA')
+            ->groupBy('id_caja')
+            ->selectRaw('id_caja, COUNT(*) AS cantidad, COALESCE(SUM(total), 0) AS vendido')
+            ->get()
+            ->keyBy('id_caja');
+        $pagos = DB::table('venta_pago as vp')
+            ->join('ventas as v', 'v.id_venta', '=', 'vp.id_venta')
+            ->leftJoin('metodos_pago as mp', 'mp.id_metodo_pago', '=', 'vp.id_metodo_pago')
+            ->whereIn('v.id_caja', $ids)
+            ->where('v.estado', 'CONFIRMADA')
+            ->whereNull('vp.reemplazado_el')
+            ->groupBy('v.id_caja', 'mp.nombre')
+            ->selectRaw('v.id_caja, mp.nombre AS metodo, SUM(vp.importe) AS importe')
             ->get()
             ->groupBy('id_caja');
 
-        return $cajas->mapWithKeys(fn (Caja $caja) => [
-            $caja->getKey() => self::resultado($caja, $ventas->get($caja->getKey(), collect())),
-        ])->all();
+        return $cajas->mapWithKeys(function (Caja $caja) use ($ventas, $pagos): array {
+            $venta = $ventas->get($caja->getKey());
+            $porMetodo = self::totalesPorMetodo($pagos->get($caja->getKey(), collect())
+                ->map(fn ($pago) => ['metodo' => $pago->metodo ?? '', 'importe' => $pago->importe]));
+
+            return [$caja->getKey() => self::armarResultado($caja, [
+                'ventas' => (int) ($venta->cantidad ?? 0),
+                'vendido' => VentaCalculadora::aCentavos($venta->vendido ?? 0),
+                'efectivo' => $porMetodo['efectivo'],
+                'qr' => $porMetodo['qr'],
+                'transferencia' => $porMetodo['transferencia'],
+            ])];
+        })->all();
     }
 }

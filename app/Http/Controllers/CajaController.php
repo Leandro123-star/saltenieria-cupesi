@@ -28,9 +28,8 @@ class CajaController extends Controller
             ->when($request->filled('desde'), fn ($q) => $q->whereDate('fecha_apertura', '>=', $request->date('desde')))
             ->when($request->filled('hasta'), fn ($q) => $q->whereDate('fecha_apertura', '<=', $request->date('hasta')))
             ->when($request->filled('estado'), fn ($q) => $q->where('estado', $request->string('estado')->toString()));
-        $allowedBranches = $this->activeSucursalIds();
         if ($this->limitarASucursalesAutorizadas()) {
-            $query->whereIn('id_sucursal', $allowedBranches);
+            $query->whereIn('id_sucursal', $this->activeSucursalIds());
         }
         $cajas = $query->latest('fecha_apertura')->paginate(20)->withQueryString();
         return $request->expectsJson() ? response()->json($cajas) : view('cajas.index', [

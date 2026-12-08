@@ -26,7 +26,13 @@ class ProductoController extends Controller
             ->orderBy('nombre')
             ->paginate(15)
             ->withQueryString();
-        return $request->expectsJson() ? response()->json($producto) : view('productos.index', [
+        if ($request->expectsJson()) {
+            return response()->json($producto);
+        }
+        // Stock por sucursal de todos los productos de la página en una sola consulta.
+        $producto->getCollection()->load('sucursales');
+
+        return view('productos.index', [
             'productos' => $producto,
             'categorias' => Categoria::orderBy('nombre')->get(),
             'sucursales' => auth()->user()->sucursalesAutorizadas()->orderBy('nombre')->get(),

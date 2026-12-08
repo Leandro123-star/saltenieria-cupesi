@@ -19,18 +19,13 @@ class DashboardController extends Controller
         $this->authorizePermission('visualizar_panel');
         $fecha = $request->date('fecha') ?? now();
         $query = DB::table('ventas as v')->whereDate('v.fecha_venta', $fecha);
-        $allowedBranches = $this->activeSucursalIds();
         if ($this->limitarASucursalesAutorizadas()) {
-            $query->whereIn('v.id_sucursal', $allowedBranches);
+            $query->whereIn('v.id_sucursal', $this->activeSucursalIds());
         }
         $summary = (clone $query)->selectRaw('COUNT(*) cantidad_ventas, COALESCE(SUM(total), 0) ingresos')->first();
         $byBranch = (clone $query)->join('sucursales as s', 's.id_sucursal', '=', 'v.id_sucursal')->select('s.nombre')->selectRaw('COUNT(*) cantidad, COALESCE(SUM(v.total), 0) total')->groupBy('s.id_sucursal', 's.nombre')->get();
-        $activeBranch = session('sucursal_activa_id');
         if ($request->expectsJson()) return response()->json(['resumen' => $summary, 'ventas_por_sucursal' => $byBranch]);
-        $sucursales = auth()->user()->sucursalesAutorizadas()->orderBy('nombre')->get();
-        $products = Producto::with('categoria')->where('activo', true)->whereHas('sucursales', function ($q) use ($activeBranch) {
-            $q->where('sucursales.id_sucursal', $activeBranch);
-        })->get();
-        return view('dashboard', compact('summary', 'byBranch','sucursales', 'products'));
+
+        return view('dashboard', compact('summary', 'byBranch'));
     }
 }
