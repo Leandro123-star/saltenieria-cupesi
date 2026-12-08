@@ -176,9 +176,9 @@ class MetodoPagoActivacionTest extends TestCase
             ->assertRedirect(route('metodos-pago.index'));
         $metodo = MetodoPago::where('nombre', 'Billetera móvil')->firstOrFail();
 
-        $this->comoAdmin()->put(route('metodos-pago.update', $metodo), ['nombre' => 'Billetera digital', 'activo' => '1'])
+        $this->comoAdmin()->put(route('metodos-pago.update', $metodo), ['nombre' => 'Billetera QR', 'activo' => '1'])
             ->assertRedirect(route('metodos-pago.index'))
             ->assertSessionHas('success');
-        $this->assertSame('Billetera digital', $metodo->fresh()->nombre);
+        $this->assertSame('Billetera QR', $metodo->fresh()->nombre);
     }
 }

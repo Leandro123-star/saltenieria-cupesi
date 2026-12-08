@@ -31,7 +31,7 @@ class MetodoPagoController extends Controller
     {
         $this->authorizePermission('gestionar_metodos_pago');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:metodos_pago,nombre'],
+            'nombre' => ['required', 'string', 'max:15', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:metodos_pago,nombre'],
             'activo' => ['required', 'boolean'],
         ], [
             'nombre.regex' => 'El nombre del método de pago debe contener letras y no puede incluir símbolos como @, #, $, < o >.',
@@ -61,7 +61,7 @@ class MetodoPagoController extends Controller
     {
         $this->authorizePermission('gestionar_metodos_pago');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:metodos_pago,nombre,'.$metodoPago->getKey().',id_metodo_pago'],
+            'nombre' => ['required', 'string', 'max:15', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:metodos_pago,nombre,'.$metodoPago->getKey().',id_metodo_pago'],
             'activo' => ['required', 'boolean'],
         ], [
             'nombre.regex' => 'El nombre del método de pago debe contener letras y no puede incluir símbolos como @, #, $, < o >.',

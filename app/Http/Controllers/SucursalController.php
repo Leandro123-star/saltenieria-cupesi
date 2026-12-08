@@ -29,7 +29,7 @@ class SucursalController extends Controller
     {
         $this->authorizePermission('gestionar_sucursales');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:50', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:sucursales,nombre'],
+            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:sucursales,nombre'],
             'direccion' => ['required', 'string', 'max:150', 'regex:'.Formatos::DIRECCION],
             'telefono' => ['nullable', 'string', 'max:15', 'regex:'.Formatos::TELEFONO],
             'activo' => ['required', 'boolean'],
@@ -59,7 +59,7 @@ class SucursalController extends Controller
     {
         $this->authorizePermission('gestionar_sucursales');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:50', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:sucursales,nombre,'.$sucursal->getKey().',id_sucursal'],
+            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:sucursales,nombre,'.$sucursal->getKey().',id_sucursal'],
             'direccion' => ['required', 'string', 'max:150', 'regex:'.Formatos::DIRECCION],
             'telefono' => ['nullable', 'string', 'max:15', 'regex:'.Formatos::TELEFONO],
             'activo' => ['required', 'boolean'],

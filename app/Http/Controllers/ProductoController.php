@@ -46,7 +46,7 @@ class ProductoController extends Controller
     {
         $this->authorizePermission('gestionar_productos');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:50', 'regex:'.Formatos::NOMBRE_COMERCIAL],
+            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL],
             'descripcion' => ['nullable', 'string', 'max:100'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
             'precio' => ['required', 'numeric', 'gt:0', 'max:99999.99'],
@@ -92,7 +92,7 @@ class ProductoController extends Controller
     {
         $this->authorizePermission('gestionar_productos');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:50', 'regex:'.Formatos::NOMBRE_COMERCIAL],
+            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL],
             'descripcion' => ['nullable', 'string', 'max:100'],
             'foto' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:2048'],
             'precio' => ['required', 'numeric', 'gt:0', 'max:99999.99'],

@@ -29,7 +29,7 @@ class CategoriaController extends Controller
     {
         $this->authorizePermission('gestionar_categorias');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:categorias,nombre'],
+            'nombre' => ['required', 'string', 'max:20', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:categorias,nombre'],
             'descripcion' => ['nullable', 'string', 'max:100'],
             'activo' => ['required', 'boolean'],
         ], [
@@ -56,7 +56,7 @@ class CategoriaController extends Controller
     {
         $this->authorizePermission('gestionar_categorias');
         $data = $request->validate([
-            'nombre' => ['required', 'string', 'max:30', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:categorias,nombre,'.$categoria->getKey().',id_categoria'],
+            'nombre' => ['required', 'string', 'max:20', 'regex:'.Formatos::NOMBRE_COMERCIAL, 'unique:categorias,nombre,'.$categoria->getKey().',id_categoria'],
             'descripcion' => ['nullable', 'string', 'max:100'],
             'activo' => ['required', 'boolean'],
         ], [

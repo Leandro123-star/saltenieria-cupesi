@@ -311,11 +311,11 @@ class ValidacionFormulariosTest extends TestCase
     {
         $admin = $this->admin();
 
-        $this->actingAs($admin)->post(route('metodos-pago.store'), ['nombre' => 'Tarjeta de débito', 'activo' => 1])
+        $this->actingAs($admin)->post(route('metodos-pago.store'), ['nombre' => 'Tarjeta débito', 'activo' => 1])
             ->assertSessionHasNoErrors();
         $this->actingAs($admin)->post(route('metodos-pago.store'), ['nombre' => '###', 'activo' => 1])
             ->assertSessionHasErrors('nombre');
-        $this->actingAs($admin)->post(route('metodos-pago.store'), ['nombre' => 'Tarjeta de débito', 'activo' => 1])
+        $this->actingAs($admin)->post(route('metodos-pago.store'), ['nombre' => 'Tarjeta débito', 'activo' => 1])
             ->assertSessionHasErrors(['nombre' => 'Ya existe un método de pago con ese nombre.']);
     }
 
@@ -344,6 +344,29 @@ class ValidacionFormulariosTest extends TestCase
             ->assertSessionHasErrors('nombre');
         $this->actingAs($admin)->post(route('roles.store'), ['nombre' => 'Vendedor/Turno-Noche', 'activo' => 1])
             ->assertSessionHasErrors(['nombre' => 'Ya existe un rol con ese nombre.']);
+    }
+
+    public function test_nombres_respetan_longitud_maxima_de_cada_tabla(): void
+    {
+        $admin = $this->admin();
+        $categoria = $this->createCategoria();
+
+        $casos = [
+            // [ruta store, ruta create, máximo, datos extra]
+            ['sucursales.store', 'sucursales.create', 30, ['direccion' => 'Villa Montes - Calle Tarija #45', 'activo' => 1]],
+            ['categorias.store', 'categorias.create', 20, ['activo' => 1]],
+            ['productos.store', 'productos.create', 30, ['precio' => '10.00', 'id_categoria' => $categoria->getKey(), 'activo' => 1]],
+            ['metodos-pago.store', 'metodos-pago.create', 15, ['activo' => 1]],
+        ];
+
+        foreach ($casos as [$store, $create, $max, $extra]) {
+            $this->actingAs($admin)->post(route($store), ['nombre' => str_repeat('a', $max + 1)] + $extra)
+                ->assertSessionHasErrors('nombre');
+            $this->actingAs($admin)->post(route($store), ['nombre' => str_repeat('b', $max)] + $extra)
+                ->assertSessionHasNoErrors();
+            $this->actingAs($admin)->get(route($create))->assertOk()
+                ->assertSee('name="nombre" maxlength="'.$max.'"', false);
+        }
     }
 
     public function test_desactivar_sucursal_con_ventas_redirige_con_mensaje_en_web(): void
