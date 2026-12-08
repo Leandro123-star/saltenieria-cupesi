@@ -1,0 +1,12 @@
+{
+  "name": "Salteñería Cupesí – Ventas",
+  "short_name": "Cupesí",
+  "start_url": "/ventas/create",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f1f0ed",
+  "theme_color": "#cc4a05",
+  "icons": [
+    { "src": "/images/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -42,7 +42,20 @@
             <label>Estado</label>
             <p><span class="pill {{ $venta->estado === 'CONFIRMADA' ? '' : 'off' }}">{{ $venta->estado ?: '—' }}</span></p>
         </div>
+        <div>
+            <label>Origen</label>
+            <p>{{ $venta->origen === 'OFFLINE' ? 'Sin conexión (sincronizada)' : 'En línea' }}</p>
+        </div>
+        @if($venta->origen === 'OFFLINE')
+            <div>
+                <label>Sincronizada el</label>
+                <p>{{ $venta->sincronizado_el?->format('d/m/Y H:i') ?: '—' }}</p>
+            </div>
+        @endif
     </div>
+    @if($venta->observacion)
+        <div class="notice" style="margin-top:12px"><strong>⚠ Venta observada al sincronizar:</strong> {{ $venta->observacion }}</div>
+    @endif
 </div>
 
 <div class="card scroll">

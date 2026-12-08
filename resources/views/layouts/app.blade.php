@@ -4,7 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>@yield('title', 'Cupesí') · Cupesí</title>
+    <meta name="theme-color" content="#cc4a05">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="/images/icono.svg" type="image/svg+xml">
     <style>
+        .net-chip{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;background:#e8f5ec;color:#1f7a3d;border:1px solid #bfe3ca}
+        .net-chip[data-estado="off"]{background:#fde8e8;color:#a61b1b;border-color:#f3c2c2}
+        .net-chip[data-estado="warn"]{background:#fff4d6;color:#8a5a00;border-color:#f2d68a}
         :root{--pri:#cc4a05;--hover:#a63c03;--gold:#ffc857;--bg:#f1f0ed;--card:#fff;--line:#e3ded6;--tx:#231a15;--muted:#6c6159}
         *{box-sizing:border-box}
         html{min-height:100%;background:var(--bg)}
@@ -166,9 +172,11 @@
             @elseif(!$cajero && auth()->user()->sucursalesAutorizadas()->exists())
                 <a class="btn out small" href="{{ route('branch.choose') }}">Elegir sucursal</a>
             @endif
-            <form method="POST" action="{{ route('logout') }}">@csrf<button class="btn out small">Cerrar sesión</button></form>
+            <a class="net-chip" id="estado-conexion" href="{{ route('ventas.index') }}#pendientes" data-estado="ok">● En línea</a>
+            <form method="POST" action="{{ route('logout') }}" id="form-logout">@csrf<button class="btn out small">Cerrar sesión</button></form>
         </header>
         <div class="content">
+            <div class="notice" id="aviso-sincronizacion" role="status" style="display:none"></div>
             @if(session('success'))<div class="success">{{ session('success') }}</div>@endif
             @if(session('error'))<div class="error">{{ session('error') }}</div>@endif
             @if($errors->any())<div class="error" role="alert">@hasSection('errores_en_campos')<p class="errors-title">Revisa los campos marcados en el formulario.</p>@else<ul class="errors">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@endif</div>@endif
@@ -199,5 +207,40 @@
         window.addEventListener('resize', () => { if (window.innerWidth > 900) closeSidebar(); });
     })();
 </script>
+@php
+    $cupesiConfig = [
+        'idUsuario' => auth()->id(),
+        'nombreUsuario' => auth()->user()->nombre_usuario,
+        'idSucursal' => session('sucursal_activa_id'),
+        'rutas' => [
+            'token' => route('sesion.token', [], false),
+            'sincronizar' => route('ventas.sincronizar', [], false),
+            'ventas' => route('ventas.index', [], false),
+        ],
+    ];
+@endphp
+<script>
+    window.CUPESI = @json($cupesiConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    }
+    // Al cerrar sesión se borran las páginas guardadas (son de este usuario);
+    // las ventas pendientes se conservan y se suben al volver a iniciar sesión.
+    document.getElementById('form-logout')?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        try {
+            const propias = (await window.CupesiOffline.listar()).filter(v => Number(v.id_usuario) === Number(window.CUPESI.idUsuario));
+            if (propias.length && !confirm('Tienes ' + propias.length + ' venta(s) sin sincronizar. Se conservarán en esta computadora y se subirán cuando vuelvas a iniciar sesión. ¿Cerrar sesión?')) return;
+        } catch (e) { /* sin IndexedDB */ }
+        try {
+            if (window.caches) {
+                for (const clave of await caches.keys()) await (await caches.open(clave)).delete('/ventas/create');
+            }
+        } catch (e) { /* sin Cache API */ }
+        form.submit();
+    });
+</script>
+<script src="/js/ventas-offline.js"></script>
 </body>
 </html>

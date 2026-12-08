@@ -8,6 +8,7 @@ use App\Models\Usuario;
 use App\Models\Venta;
 use App\Models\VentaCorreccion;
 use App\Support\VentaCalculadora;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -44,35 +45,18 @@ class VentaService
                 $unitCentavos = VentaCalculadora::aCentavos($producto->precio);
                 $subtotalCentavos = VentaCalculadora::subtotal($producto->precio, (int) $item['cantidad']);
                 $totalCentavos += $subtotalCentavos;
-                $detalles[] = compact('producto', 'stock', 'item', 'unitCentavos', 'subtotalCentavos');
+                $detalles[] = [
+                    'producto' => $producto,
+                    'cantidad' => (int) $item['cantidad'],
+                    'descontar' => (int) $item['cantidad'],
+                    'unitCentavos' => $unitCentavos,
+                    'subtotalCentavos' => $subtotalCentavos,
+                ];
             }
 
             $pagosCentavos = VentaCalculadora::totalPagos(array_column($data['pagos'], 'importe'));
             if ($pagosCentavos !== $totalCentavos) {
                 throw ValidationException::withMessages(['pagos' => 'La suma de los pagos debe coincidir con el total.']);
-            }
-
-            $venta = Venta::create([
-                'fecha_venta' => now(),
-                'total' => number_format($totalCentavos / 100, 2, '.', ''),
-                'estado' => 'CONFIRMADA',
-                'id_sucursal' => $data['id_sucursal'],
-                'id_usuario' => $usuarioId,
-                'id_caja' => $caja->getKey(),
-                'creado_por' => $usuarioId,
-            ]);
-
-            foreach ($detalles as $detalle) {
-                $venta->detalles()->create([
-                    'cantidad' => $detalle['item']['cantidad'],
-                    'precio_unitario' => number_format($detalle['unitCentavos'] / 100, 2, '.', ''),
-                    'subtotal' => number_format($detalle['subtotalCentavos'] / 100, 2, '.', ''),
-                    'id_producto' => $detalle['producto']->getKey(),
-                ]);
-                DB::table('producto_sucursal')
-                    ->where('id_producto', $detalle['producto']->getKey())
-                    ->where('id_sucursal', $data['id_sucursal'])
-                    ->decrement('stock_actual', $detalle['item']['cantidad']);
             }
 
             foreach ($data['pagos'] as $pago) {
@@ -84,16 +68,172 @@ class VentaService
                 }
             }
 
-            foreach ($data['pagos'] as $pago) {
-                $venta->pagos()->create([
-                    'importe' => number_format(((float) $pago['importe']), 2, '.', ''),
-                    'verificado' => $pago['verificado'] ?? false,
-                    'id_metodo_pago' => $pago['id_metodo_pago'],
-                ]);
-            }
+            $venta = Venta::create([
+                'fecha_venta' => now(),
+                'total' => number_format($totalCentavos / 100, 2, '.', ''),
+                'estado' => 'CONFIRMADA',
+                'id_sucursal' => $data['id_sucursal'],
+                'id_usuario' => $usuarioId,
+                'id_caja' => $caja->getKey(),
+                'creado_por' => $usuarioId,
+                'uuid_cliente' => $data['uuid_cliente'] ?? null,
+                'origen' => 'ONLINE',
+            ]);
+
+            $this->crearLineasYPagos($venta, $detalles, $data['pagos'], (int) $data['id_sucursal']);
 
             return $venta->load(['detalles.producto', 'pagos.metodoPago', 'caja']);
         });
+    }
+
+    /**
+     * Registra una venta hecha SIN CONEXIÓN en la sucursal y que llega ahora
+     * por sincronización. La venta ya se entregó al cliente, así que solo se
+     * rechaza si los datos son inválidos (pagos ≠ total, sucursal no
+     * autorizada, producto o método inexistente, ninguna caja disponible).
+     * Las diferencias de negocio no la rechazan: quedan en `observacion`.
+     *
+     * @return array{venta: Venta, observaciones: list<string>}
+     */
+    public function registrarSincronizada(array $data, int $usuarioId): array
+    {
+        return DB::transaction(function () use ($data, $usuarioId): array {
+            $idSucursal = (int) $data['id_sucursal'];
+            $this->authorizeSucursal($idSucursal, $usuarioId);
+            // El navegador envía ISO-8601 (UTC); se pasa a la zona de la app
+            // porque Eloquent guarda la fecha tal cual, sin convertirla.
+            $fechaLocal = Carbon::parse($data['fecha_venta_local'])->setTimezone(config('app.timezone'));
+            $observaciones = [];
+
+            // Caja que estaba abierta a la hora real de la venta.
+            $caja = Caja::query()
+                ->where('id_sucursal', $idSucursal)
+                ->where('fecha_apertura', '<=', $fechaLocal)
+                ->where(fn ($q) => $q->whereNull('fecha_cierre')->orWhere('fecha_cierre', '>=', $fechaLocal))
+                ->orderByDesc('fecha_apertura')
+                ->lockForUpdate()
+                ->first();
+            if ($caja && $caja->estado !== 'ABIERTA') {
+                $observaciones[] = "La caja #{$caja->getKey()} ya estaba cerrada al sincronizar: la venta no está incluida en su arqueo.";
+            }
+            if (! $caja) {
+                $caja = Caja::query()
+                    ->where('id_sucursal', $idSucursal)
+                    ->where('estado', 'ABIERTA')
+                    ->lockForUpdate()
+                    ->first();
+                if (! $caja) {
+                    throw ValidationException::withMessages(['id_caja' => 'No existe una caja abierta para la sucursal. Abra una caja y vuelva a sincronizar.']);
+                }
+                $observaciones[] = "No había caja abierta a la hora de la venta; se asignó a la caja #{$caja->getKey()}.";
+            }
+
+            $totalCentavos = 0;
+            $detalles = [];
+            foreach ($data['detalles'] as $item) {
+                $producto = Producto::query()->whereKey($item['id_producto'])->first();
+                if (! $producto) {
+                    throw ValidationException::withMessages(['detalles' => 'Uno de los productos de la venta ya no existe.']);
+                }
+                $cantidad = (int) $item['cantidad'];
+                if (! $producto->activo) {
+                    $observaciones[] = "{$producto->nombre} estaba desactivado al sincronizar.";
+                }
+
+                // Se respeta el precio cobrado en la sucursal.
+                $unitCentavos = VentaCalculadora::aCentavos($item['precio_unitario']);
+                $actualCentavos = VentaCalculadora::aCentavos($producto->precio);
+                if ($unitCentavos !== $actualCentavos) {
+                    $observaciones[] = sprintf('Precio de %s: cobrado Bs %s, actual Bs %s.',
+                        $producto->nombre, number_format($unitCentavos / 100, 2, '.', ''), number_format($actualCentavos / 100, 2, '.', ''));
+                }
+
+                $stock = DB::table('producto_sucursal')
+                    ->where('id_producto', $producto->getKey())
+                    ->where('id_sucursal', $idSucursal)
+                    ->lockForUpdate()
+                    ->first();
+                $disponible = $stock ? max(0, (int) $stock->stock_actual) : 0;
+                if (! $stock) {
+                    $observaciones[] = "{$producto->nombre} no está asignado a la sucursal; no se descontó stock.";
+                } elseif ($disponible < $cantidad) {
+                    $faltan = $cantidad - $disponible;
+                    $observaciones[] = "Stock insuficiente para {$producto->nombre}: faltaron {$faltan} u.";
+                }
+
+                $subtotalCentavos = VentaCalculadora::subtotal($unitCentavos / 100, $cantidad);
+                $totalCentavos += $subtotalCentavos;
+                $detalles[] = [
+                    'producto' => $producto,
+                    'cantidad' => $cantidad,
+                    'descontar' => $stock ? min($cantidad, $disponible) : 0,
+                    'unitCentavos' => $unitCentavos,
+                    'subtotalCentavos' => $subtotalCentavos,
+                ];
+            }
+
+            $pagosCentavos = VentaCalculadora::totalPagos(array_column($data['pagos'], 'importe'));
+            if ($pagosCentavos !== $totalCentavos) {
+                throw ValidationException::withMessages(['pagos' => 'La suma de los pagos debe coincidir con el total.']);
+            }
+
+            foreach ($data['pagos'] as $pago) {
+                $metodo = DB::table('metodos_pago')->where('id_metodo_pago', $pago['id_metodo_pago'])->first();
+                if (! $metodo) {
+                    throw ValidationException::withMessages(['pagos' => 'Uno de los métodos de pago ya no existe.']);
+                }
+                if (! $metodo->activo) {
+                    $observaciones[] = "El método de pago {$metodo->nombre} estaba desactivado al sincronizar.";
+                }
+            }
+
+            $observaciones = array_values(array_unique($observaciones));
+            $venta = Venta::create([
+                'fecha_venta' => $fechaLocal,
+                'total' => number_format($totalCentavos / 100, 2, '.', ''),
+                'estado' => 'CONFIRMADA',
+                'id_sucursal' => $idSucursal,
+                'id_usuario' => $usuarioId,
+                'id_caja' => $caja->getKey(),
+                'creado_por' => $usuarioId,
+                'uuid_cliente' => $data['uuid'],
+                'origen' => 'OFFLINE',
+                'fecha_venta_local' => $fechaLocal,
+                'sincronizado_el' => now(),
+                'observacion' => $observaciones ? mb_substr(implode(' ', $observaciones), 0, 255) : null,
+            ]);
+
+            $this->crearLineasYPagos($venta, $detalles, $data['pagos'], $idSucursal);
+
+            return ['venta' => $venta, 'observaciones' => $observaciones];
+        });
+    }
+
+    /** Inserta las líneas (descontando stock) y los pagos de una venta nueva. */
+    private function crearLineasYPagos(Venta $venta, array $detalles, array $pagos, int $idSucursal): void
+    {
+        foreach ($detalles as $detalle) {
+            $venta->detalles()->create([
+                'cantidad' => $detalle['cantidad'],
+                'precio_unitario' => number_format($detalle['unitCentavos'] / 100, 2, '.', ''),
+                'subtotal' => number_format($detalle['subtotalCentavos'] / 100, 2, '.', ''),
+                'id_producto' => $detalle['producto']->getKey(),
+            ]);
+            if ($detalle['descontar'] > 0) {
+                DB::table('producto_sucursal')
+                    ->where('id_producto', $detalle['producto']->getKey())
+                    ->where('id_sucursal', $idSucursal)
+                    ->decrement('stock_actual', $detalle['descontar']);
+            }
+        }
+
+        foreach ($pagos as $pago) {
+            $venta->pagos()->create([
+                'importe' => number_format((float) $pago['importe'], 2, '.', ''),
+                'verificado' => $pago['verificado'] ?? false,
+                'id_metodo_pago' => $pago['id_metodo_pago'],
+            ]);
+        }
     }
 
     /**

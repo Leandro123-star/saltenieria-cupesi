@@ -23,10 +23,17 @@ class Venta extends Model
         'id_caja',
         'creado_por',
         'modificado_por',
+        'uuid_cliente',
+        'origen',
+        'fecha_venta_local',
+        'sincronizado_el',
+        'observacion',
     ];
 
     protected $casts = [
         'fecha_venta' => 'datetime',
+        'fecha_venta_local' => 'datetime',
+        'sincronizado_el' => 'datetime',
         'total' => 'decimal:2',
         'creado_el' => 'datetime',
         'modificado_el' => 'datetime',

@@ -11,6 +11,7 @@ use App\Http\Controllers\PermisoController;
 use App\Http\Controllers\ProductoController;
 use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\RolController;
+use App\Http\Controllers\SincronizacionVentaController;
 use App\Http\Controllers\SucursalController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VentaController;
@@ -27,6 +28,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/sucursal-activa', [AuthController::class, 'chooseBranch'])->name('branch.choose');
     Route::post('/sucursal-activa', [AuthController::class, 'setBranch'])->name('branch.set');
+    Route::get('/sesion/token', [SincronizacionVentaController::class, 'token'])->name('sesion.token');
 
     Route::middleware('sucursal.context')->group(function (): void {
     Route::resource('personas', PersonaController::class);
@@ -52,6 +54,7 @@ Route::middleware('auth')->group(function (): void {
     Route::get('ventas', [VentaController::class, 'index'])->name('ventas.index');
     Route::get('ventas/create', [VentaController::class, 'create'])->name('ventas.create');
     Route::post('ventas', [VentaController::class, 'store'])->name('ventas.store');
+    Route::post('ventas/sincronizar', [SincronizacionVentaController::class, 'store'])->name('ventas.sincronizar');
     Route::get('ventas/{venta}/corregir', [VentaController::class, 'corregir'])->name('ventas.corregir');
     Route::put('ventas/{venta}/corregir', [VentaController::class, 'actualizarCorreccion'])->name('ventas.corregir.update');
     Route::get('ventas/{venta}',[VentaController::class, 'show'])->name('ventas.show');

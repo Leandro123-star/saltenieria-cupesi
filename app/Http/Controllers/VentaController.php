@@ -9,6 +9,7 @@ use App\Models\MetodoPago;
 use App\Models\Producto;
 use App\Models\Venta;
 use App\Services\VentaService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 
 class VentaController extends Controller
@@ -23,10 +24,14 @@ class VentaController extends Controller
         $request->validate([
             'desde' => ['nullable', 'date'],
             'hasta' => ['nullable', 'date'],
+            'origen' => ['nullable', 'in:ONLINE,OFFLINE,OBSERVADAS'],
         ]);
+        $origen = $request->input('origen');
         $query = Venta::with(['usuario', 'sucursal', 'caja'])
             ->when($request->filled('desde'), fn ($q) => $q->whereDate('fecha_venta', '>=', $request->date('desde')))
             ->when($request->filled('hasta'), fn ($q) => $q->whereDate('fecha_venta', '<=', $request->date('hasta')))
+            ->when(in_array($origen, ['ONLINE', 'OFFLINE'], true), fn ($q) => $q->where('origen', $origen))
+            ->when($origen === 'OBSERVADAS', fn ($q) => $q->whereNotNull('observacion'))
             ->when($request->filled('id_sucursal'), function ($q) use ($request) {
                 $idSucursal = $request->integer('id_sucursal');
                 $this->authorizeSucursal($idSucursal);
@@ -69,6 +74,7 @@ class VentaController extends Controller
     {
         $this->authorizePermission('registrar_ventas');
         $data = $request->validate([
+            'uuid_cliente' => ['nullable', 'uuid'],
             'id_sucursal' => ['required', 'integer', 'exists:sucursales,id_sucursal'],
             'detalles' => ['required', 'array', 'min:1'],
             'detalles.*.id_producto' => ['required', 'integer', 'distinct', 'exists:productos,id_producto'],
@@ -96,11 +102,29 @@ class VentaController extends Controller
             'pagos.*.importe.max' => 'El importe no puede superar 999 999,99.',
         ]);
         $this->authorizeSucursal($data['id_sucursal']);
-        $venta = $this->ventaService->registrar($data, auth()->id());
+
+        // Reintento de una venta que ya llegó (p. ej. se cortó la red al
+        // recibir la respuesta): se devuelve la existente, sin duplicar.
+        $existente = ! empty($data['uuid_cliente'])
+            ? Venta::where('uuid_cliente', $data['uuid_cliente'])->first()
+            : null;
+        if ($existente) {
+            abort_unless((int) $existente->id_usuario === (int) auth()->id(), 409, 'El identificador de la venta ya fue usado.');
+            $venta = $existente->load(['detalles.producto', 'pagos.metodoPago', 'caja']);
+            $status = 200;
+        } else {
+            try {
+                $venta = $this->ventaService->registrar($data, auth()->id());
+            } catch (UniqueConstraintViolationException) {
+                $venta = Venta::where('uuid_cliente', $data['uuid_cliente'])->firstOrFail()
+                    ->load(['detalles.producto', 'pagos.metodoPago', 'caja']);
+            }
+            $status = 201;
+        }
         $request->session()->flash('success', 'Venta registrada correctamente.');
 
         return $request->expectsJson()
-            ? response()->json($venta, 201)
+            ? response()->json($venta, $status)
             : redirect()->route('ventas.index');
     }
 
